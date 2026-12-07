@@ -1,17 +1,13 @@
 /* ============================================
    API.JS — Resilient News Discovery Service
-   Handles fetching, caching, deduplication, and error recovery
+   Handles NewsData.io requests, sessionStorage caching
+   (keyed by category + region + query), and graceful demo fallback.
    ============================================ */
 
-// In-memory cache for fast tab switching
 const API_CACHE = new Map();
-
-// Storage key for user-configured API key
 const USER_API_KEY_STORAGE = "dev_agency_user_api_key";
+const CACHE_PREFIX = "dispatch_cache_v2";
 
-/**
- * Initializes safe runtime configuration if config.js is omitted or missing.
- */
 if (typeof window.NEWS_API_CONFIG === "undefined") {
   window.NEWS_API_CONFIG = {
     apiKey: "",
@@ -25,99 +21,172 @@ if (typeof window.NEWS_API_CONFIG === "undefined") {
 }
 
 /**
- * Resolves the currently active API key (prioritizing custom key from localStorage).
+ * Sanitizes external URLs to prevent unsafe schemes.
+ */
+function sanitizeExternalUrl(url) {
+  if (!url || typeof url !== "string") return "#";
+  const trimmed = url.trim();
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+  return "#";
+}
+
+/**
+ * Returns true if the user explicitly saved a personal API key in localStorage.
+ */
+function hasSavedUserApiKey() {
+  try {
+    const customKey = localStorage.getItem(USER_API_KEY_STORAGE);
+    return Boolean(customKey && customKey.trim() && customKey.trim() !== "YOUR_API_KEY_HERE");
+  } catch (e) {
+    return false;
+  }
+}
+
+/**
+ * Resolves the active API key, prioritizing the user's localStorage key.
  */
 function getEffectiveApiKey() {
-  const customKey = localStorage.getItem(USER_API_KEY_STORAGE);
-  if (customKey && customKey.trim() && customKey !== "YOUR_API_KEY_HERE") {
-    return customKey.trim();
+  try {
+    const customKey = localStorage.getItem(USER_API_KEY_STORAGE);
+    if (customKey && customKey.trim() && customKey.trim() !== "YOUR_API_KEY_HERE") {
+      return customKey.trim();
+    }
+  } catch (e) {
+    // Ignore storage read error
   }
-  if (typeof NEWS_API_CONFIG !== "undefined" && NEWS_API_CONFIG.apiKey && NEWS_API_CONFIG.apiKey !== "YOUR_API_KEY_HERE") {
+
+  if (
+    typeof NEWS_API_CONFIG !== "undefined" &&
+    NEWS_API_CONFIG.apiKey &&
+    NEWS_API_CONFIG.apiKey !== "YOUR_API_KEY_HERE"
+  ) {
     return NEWS_API_CONFIG.apiKey.trim();
   }
+
   return "";
 }
 
 /**
- * Sets or clears the user-defined API key.
+ * Saves or removes the user's personal API key in localStorage and clears stale cache.
  */
 function setCustomApiKey(key) {
-  if (key && key.trim()) {
-    localStorage.setItem(USER_API_KEY_STORAGE, key.trim());
-    if (typeof NEWS_API_CONFIG !== "undefined") {
-      NEWS_API_CONFIG.apiKey = key.trim();
+  try {
+    if (key && key.trim()) {
+      localStorage.setItem(USER_API_KEY_STORAGE, key.trim());
+      if (typeof NEWS_API_CONFIG !== "undefined") {
+        NEWS_API_CONFIG.apiKey = key.trim();
+      }
+    } else {
+      localStorage.removeItem(USER_API_KEY_STORAGE);
+      if (typeof NEWS_API_CONFIG !== "undefined") {
+        NEWS_API_CONFIG.apiKey = "";
+      }
     }
-  } else {
-    localStorage.removeItem(USER_API_KEY_STORAGE);
-    if (typeof NEWS_API_CONFIG !== "undefined") {
-      NEWS_API_CONFIG.apiKey = "";
+  } catch (e) {
+    // Ignore storage errors
+  }
+
+  clearSessionCache();
+}
+
+/**
+ * Clears cached news responses in memory and sessionStorage.
+ */
+function clearSessionCache() {
+  API_CACHE.clear();
+  try {
+    const keysToRemove = [];
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const k = sessionStorage.key(i);
+      if (k && k.startsWith(CACHE_PREFIX)) {
+        keysToRemove.push(k);
+      }
     }
+    keysToRemove.forEach(k => sessionStorage.removeItem(k));
+  } catch (e) {
+    // Ignore sessionStorage restrictions
   }
 }
 
 /**
- * Normalizes an article object to ensure consistent field names across sources.
+ * Builds a deterministic sessionStorage cache key from category + region + query.
+ */
+function buildCacheKey(category, region, query = "") {
+  const safeCat = (category || "top").toLowerCase().trim();
+  const safeRegion = (region || "us").toLowerCase().trim();
+  const safeQuery = encodeURIComponent((query || "").toLowerCase().trim());
+  return `${CACHE_PREFIX}:${safeRegion}:${safeCat}:${safeQuery}`;
+}
+
+/**
+ * Normalizes an article object across live API and curated sources.
  */
 function normalizeArticle(item) {
   if (!item) return null;
 
-  // Resolve title
   const title = (item.title || "").trim();
   if (!title || title === "[Removed]") return null;
 
-  // Resolve link / destination
-  const link = item.link || item.url || "#";
+  const link = sanitizeExternalUrl(item.link || item.url);
 
-  // Resolve description
   let description = item.description || item.content || "";
   if (typeof description === "string") {
-    // Strip "ONLY AVAILABLE IN PAID PLANS" or HTML tags if present
-    description = description.replace(/ONLY AVAILABLE IN PAID PLANS/gi, "").trim();
-    description = description.replace(/<[^>]*>?/gm, "").trim();
+    description = description
+      .replace(/ONLY AVAILABLE IN PAID PLANS/gi, "")
+      .replace(/<[^>]*>?/gm, "")
+      .trim();
   }
 
-  // Resolve publisher / source name
-  const sourceName = item.source_name || (item.source && item.source.name) || item.source_id || "Global News";
+  const sourceName =
+    item.source_name ||
+    (item.source && item.source.name) ||
+    item.source_id ||
+    "Global Dispatch";
 
-  // Resolve publisher icon
-  const sourceIcon = item.source_icon || null;
+  let sourceIcon = item.source_icon || null;
+  if (typeof sourceIcon === "string" && !/^https?:\/\//i.test(sourceIcon.trim())) {
+    sourceIcon = null;
+  }
 
-  // Resolve publication date
   const pubDate = item.pubDate || item.publishedAt || item.fetched_at || null;
 
-  // Resolve image URL
-  let imageUrl = item.image_url || item.urlToImage || null;
-  if (typeof imageUrl === "string" && !imageUrl.startsWith("http")) {
+  let imageUrl = item.image_url || item.urlToImage || item.imageUrl || null;
+  if (typeof imageUrl === "string" && !/^https?:\/\//i.test(imageUrl.trim())) {
     imageUrl = null;
   }
 
-  // Resolve categories
   let categories = [];
   if (Array.isArray(item.category)) {
     categories = item.category.filter(c => c && typeof c === "string" && c !== "top");
-  } else if (typeof item.category === "string") {
+  } else if (Array.isArray(item.categories)) {
+    categories = item.categories.filter(c => c && typeof c === "string" && c !== "top");
+  } else if (typeof item.category === "string" && item.category !== "top") {
     categories = [item.category];
   }
 
-  // Unique ID for bookmarks & deduplication
-  const id = item.article_id || encodeURIComponent(link) || Math.random().toString(36).substring(2);
+  const id =
+    item.article_id ||
+    item.id ||
+    encodeURIComponent(link) ||
+    Math.random().toString(36).substring(2);
 
   return {
     id,
     title,
-    description: description || "Read the complete report and detailed coverage directly at the publisher.",
+    description: description || "Read the complete dispatch and full reporting directly at the publisher.",
     link,
     sourceName,
     sourceIcon,
     pubDate,
     imageUrl,
-    categories,
-    raw: item
+    categories
   };
 }
 
 /**
- * Deduplicates articles based on link, title, or id.
+ * Deduplicates articles by normalized title, link, or id.
  */
 function deduplicateArticles(articles) {
   const seen = new Set();
@@ -125,16 +194,15 @@ function deduplicateArticles(articles) {
 
   for (const article of articles) {
     if (!article) continue;
-    // Normalize comparison keys
     const titleKey = article.title.toLowerCase().replace(/[^a-z0-9]/g, "");
     const linkKey = article.link.toLowerCase();
 
-    if (seen.has(titleKey) || seen.has(linkKey) || seen.has(article.id)) {
+    if (seen.has(titleKey) || (linkKey !== "#" && seen.has(linkKey)) || seen.has(article.id)) {
       continue;
     }
 
     seen.add(titleKey);
-    seen.add(linkKey);
+    if (linkKey !== "#") seen.add(linkKey);
     seen.add(article.id);
     result.push(article);
   }
@@ -143,41 +211,39 @@ function deduplicateArticles(articles) {
 }
 
 /**
- * Retrieves cached response from memory or sessionStorage.
+ * Retrieves cached response from memory or sessionStorage within TTL (10 minutes).
  */
-function getCachedData(cacheKey) {
+function getCachedData(cacheKey, allowExpired = false) {
   const now = Date.now();
-  const ttl = NEWS_API_CONFIG.cacheTTL || 10 * 60 * 1000;
+  const ttl = (typeof NEWS_API_CONFIG !== "undefined" && NEWS_API_CONFIG.cacheTTL) || 10 * 60 * 1000;
 
-  // 1. Check in-memory Map
   if (API_CACHE.has(cacheKey)) {
     const entry = API_CACHE.get(cacheKey);
-    if (now - entry.timestamp < ttl) {
+    if (allowExpired || now - entry.timestamp < ttl) {
       return entry.data;
     }
     API_CACHE.delete(cacheKey);
   }
 
-  // 2. Check sessionStorage
   try {
     const raw = sessionStorage.getItem(cacheKey);
     if (raw) {
       const entry = JSON.parse(raw);
-      if (now - entry.timestamp < ttl) {
+      if (allowExpired || now - entry.timestamp < ttl) {
         API_CACHE.set(cacheKey, entry);
         return entry.data;
       }
       sessionStorage.removeItem(cacheKey);
     }
   } catch (e) {
-    // Ignore storage quota/security errors
+    // Ignore storage errors
   }
 
   return null;
 }
 
 /**
- * Stores data into cache.
+ * Persists normalized articles in memory and sessionStorage.
  */
 function setCachedData(cacheKey, data) {
   const entry = {
@@ -188,152 +254,157 @@ function setCachedData(cacheKey, data) {
   try {
     sessionStorage.setItem(cacheKey, JSON.stringify(entry));
   } catch (e) {
-    // Handle storage quota exceed gracefully
+    // Handle storage quota gracefully
   }
 }
 
 /**
- * Fetch top headlines by category with caching and error handling.
+ * Builds a clean demo fallback result object.
+ */
+function buildFallbackResult(category = "top", query = "", fallbackReason = "demo", notice = null) {
+  const fallbackStories = typeof getCuratedEditorialStories === "function"
+    ? getCuratedEditorialStories(category, query)
+    : [];
+
+  return {
+    success: true,
+    articles: fallbackStories,
+    isFallbackPreview: true,
+    fallbackReason,
+    notice,
+    error: null
+  };
+}
+
+/**
+ * Fetches top headlines by category and region with 10-minute sessionStorage caching.
  */
 async function fetchTopHeadlines(category, forceRefresh = false) {
-  const resolvedCategory = (!category || category === "all" || category === "general") 
-    ? (NEWS_API_CONFIG.defaultCategory || "top") 
+  const resolvedCategory = (!category || category === "all" || category === "general")
+    ? (NEWS_API_CONFIG.defaultCategory || "top")
     : category.toLowerCase();
-
-  const cacheKey = `news_feed_cat_${resolvedCategory}`;
+  const region = (NEWS_API_CONFIG.defaultCountry || "us").toLowerCase();
+  const cacheKey = buildCacheKey(resolvedCategory, region, "");
 
   if (!forceRefresh) {
     const cached = getCachedData(cacheKey);
     if (cached) {
-      return { success: true, articles: cached, isCached: true, error: null };
+      return { success: true, articles: cached, isCached: true, isFallbackPreview: false, error: null };
     }
   }
 
   const apiKey = getEffectiveApiKey();
-
-  // If no API key configured, seamlessly serve curated editorial stories for instant zero-config preview
   if (!apiKey) {
-    const fallbackStories = typeof getCuratedEditorialStories === "function"
-      ? getCuratedEditorialStories(resolvedCategory)
-      : [];
-    return {
-      success: true,
-      articles: fallbackStories,
-      isFallbackPreview: true,
-      error: null
-    };
+    return buildFallbackResult(resolvedCategory, "", "no-key");
   }
 
-  let url = `${NEWS_API_CONFIG.baseUrl}?`;
-  url += `country=${NEWS_API_CONFIG.defaultCountry || "us"}`;
-  url += `&language=${NEWS_API_CONFIG.defaultLang || "en"}`;
-  url += `&apikey=${apiKey}`;
+  const params = new URLSearchParams({
+    apikey: apiKey,
+    country: region,
+    language: NEWS_API_CONFIG.defaultLang || "en",
+    category: resolvedCategory
+  });
 
-  if (resolvedCategory) {
-    url += `&category=${resolvedCategory}`;
-  }
-
-  return await makeApiRequest(url, cacheKey, resolvedCategory);
+  const url = `${NEWS_API_CONFIG.baseUrl}?${params.toString()}`;
+  return await makeApiRequest(url, cacheKey, resolvedCategory, "");
 }
 
 /**
- * Search news articles by query keyword.
+ * Searches news articles by keyword, respecting active region and session cache.
  */
-async function searchNews(query, forceRefresh = false) {
+async function searchNews(query, forceRefresh = false, category = "top") {
   const trimmed = (query || "").trim();
   if (!trimmed) {
-    return { success: true, articles: [], error: null };
+    return fetchTopHeadlines(category, forceRefresh);
   }
 
-  const cacheKey = `news_feed_q_${encodeURIComponent(trimmed.toLowerCase())}`;
+  const region = (NEWS_API_CONFIG.defaultCountry || "us").toLowerCase();
+  const cacheKey = buildCacheKey("search", region, trimmed);
 
   if (!forceRefresh) {
     const cached = getCachedData(cacheKey);
     if (cached) {
-      return { success: true, articles: cached, isCached: true, error: null };
+      return { success: true, articles: cached, isCached: true, isFallbackPreview: false, error: null };
     }
   }
 
   const apiKey = getEffectiveApiKey();
-
-  // If no API key, search within curated editorial dataset
   if (!apiKey) {
-    const fallbackStories = typeof getCuratedEditorialStories === "function"
-      ? getCuratedEditorialStories(null, trimmed)
-      : [];
-    return {
-      success: true,
-      articles: fallbackStories,
-      isFallbackPreview: true,
-      error: null
-    };
+    return buildFallbackResult(null, trimmed, "no-key");
   }
 
-  let url = `${NEWS_API_CONFIG.baseUrl}?`;
-  url += `language=${NEWS_API_CONFIG.defaultLang || "en"}`;
-  url += `&apikey=${apiKey}`;
-  url += `&q=${encodeURIComponent(trimmed)}`;
+  const params = new URLSearchParams({
+    apikey: apiKey,
+    country: region,
+    language: NEWS_API_CONFIG.defaultLang || "en",
+    q: trimmed
+  });
 
+  const url = `${NEWS_API_CONFIG.baseUrl}?${params.toString()}`;
   return await makeApiRequest(url, cacheKey, null, trimmed);
 }
 
 /**
- * Executes API request with fallback handling and parsing.
+ * Executes NewsData.io request and automatically falls back to curated stories
+ * on 401, 403, 429, or network failures so the feed always remains populated.
  */
 async function makeApiRequest(url, cacheKey, fallbackCategory = "top", fallbackQuery = "") {
   try {
-    const apiKey = getEffectiveApiKey();
-    if (!apiKey) {
-      const fallbackStories = typeof getCuratedEditorialStories === "function"
-        ? getCuratedEditorialStories(fallbackCategory, fallbackQuery)
-        : [];
-      return {
-        success: true,
-        articles: fallbackStories,
-        isFallbackPreview: true,
-        error: null
-      };
+    const response = await fetch(url);
+    let data = {};
+    try {
+      data = await response.json();
+    } catch (parseErr) {
+      data = {};
     }
 
-    const response = await fetch(url);
-    const data = await response.json();
-
     if (!response.ok) {
-      if (response.status === 401) {
-        return { success: false, articles: [], error: "Invalid API key credentials. Verify your key in API Settings." };
-      }
-      if (response.status === 403 || response.status === 429) {
-        // Daily quota exhausted — serve stale cache or curated preview
+      if (response.status === 401 || response.status === 403 || response.status === 429) {
+        const reason = response.status === 401 ? "invalid-key" : "rate-limit";
+        const notice = response.status === 401
+          ? "API key unauthorized (401). Showing curated demo stories — add your own NewsData.io key anytime."
+          : `API rate limit reached (${response.status}). Showing curated demo stories — add your own key or retry later.`;
+
         if (cacheKey) {
-          const stale = getCachedData(cacheKey);
-          if (stale && stale.length > 0) {
-            return { success: true, articles: stale, isStale: true, error: "API daily quota reached. Serving cached dispatch." };
+          const stale = getCachedData(cacheKey, true);
+          if (stale && stale.length > 0 && response.status !== 401) {
+            return {
+              success: true,
+              articles: stale,
+              isStale: true,
+              isFallbackPreview: false,
+              notice,
+              error: null
+            };
           }
         }
-        const fallbackStories = typeof getCuratedEditorialStories === "function"
-          ? getCuratedEditorialStories(fallbackCategory, fallbackQuery)
-          : [];
-        return {
-          success: true,
-          articles: fallbackStories,
-          isFallbackPreview: true,
-          error: "API daily request quota reached. Switched to Curated Editorial Preview."
-        };
+
+        return buildFallbackResult(fallbackCategory, fallbackQuery, reason, notice);
       }
-      const apiMsg = data.results?.message || data.errors?.[0] || data.message || `Server responded with HTTP ${response.status}`;
-      return { success: false, articles: [], error: apiMsg };
+
+      const apiMsg = data.results?.message || data.errors?.[0] || data.message || `HTTP ${response.status}`;
+      return buildFallbackResult(
+        fallbackCategory,
+        fallbackQuery,
+        "api-error",
+        `Live feed unavailable (${apiMsg}). Showing curated demo stories.`
+      );
     }
 
     if (data.status !== "success" && !Array.isArray(data.results)) {
-      const errDetail = data.results?.message || data.message || "Failed to retrieve articles.";
-      return { success: false, articles: [], error: errDetail };
+      const errDetail = data.results?.message || data.message || "API error";
+      return buildFallbackResult(
+        fallbackCategory,
+        fallbackQuery,
+        "api-error",
+        `Live feed unavailable (${errDetail}). Showing curated demo stories.`
+      );
     }
 
     const rawList = Array.isArray(data.results) ? data.results : [];
     const normalized = rawList.map(normalizeArticle).filter(Boolean);
     const uniqueList = deduplicateArticles(normalized);
 
-    // Save into cache
     if (cacheKey && uniqueList.length > 0) {
       setCachedData(cacheKey, uniqueList);
     }
@@ -342,42 +413,31 @@ async function makeApiRequest(url, cacheKey, fallbackCategory = "top", fallbackQ
       success: true,
       articles: uniqueList,
       totalResults: data.totalResults || uniqueList.length,
+      isFallbackPreview: false,
       error: null
     };
-
   } catch (error) {
     console.error("News Feed API Request failed:", error);
 
-    // 1. Attempt to recover stale cache if available
     if (cacheKey) {
-      const stale = getCachedData(cacheKey);
+      const stale = getCachedData(cacheKey, true);
       if (stale && stale.length > 0) {
         return {
           success: true,
           articles: stale,
           isStale: true,
-          error: "Connection lost. Serving cached offline dispatch."
+          isFallbackPreview: false,
+          notice: "Connection offline. Displaying cached articles.",
+          error: null
         };
       }
     }
 
-    // 2. Fall back to curated mock data
-    const fallbackStories = typeof getCuratedEditorialStories === "function"
-      ? getCuratedEditorialStories(fallbackCategory, fallbackQuery)
-      : [];
-    if (fallbackStories.length > 0) {
-      return {
-        success: true,
-        articles: fallbackStories,
-        isFallbackPreview: true,
-        error: "Connection offline. Displaying curated editorial dispatch."
-      };
-    }
-
-    return {
-      success: false,
-      articles: [],
-      error: "Unable to connect to the news feed service. Please check your internet connection."
-    };
+    return buildFallbackResult(
+      fallbackCategory,
+      fallbackQuery,
+      "offline",
+      "Unable to reach live news service. Showing curated demo stories."
+    );
   }
 }
