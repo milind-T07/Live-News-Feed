@@ -1,148 +1,143 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Dev Agency Dispatch — A premium, real-time digital news discovery platform covering technology, business, science, and global events." />
+  <meta name="description" content="Dev Agency Dispatch — A clean, modern editorial live news feed covering technology, business, science, and global events." />
   <meta name="keywords" content="news, tech news, live news feed, business, science, digital editorial, dev agency" />
-  <meta name="theme-color" content="#07090e" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#FAF8F5" />
+
+  <!-- Prevent flash of wrong theme before stylesheet renders -->
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("dev_agency_theme");
+        var theme = saved === "dark" ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", theme);
+        var schemeMeta = document.querySelector('meta[name="color-scheme"]');
+        if (schemeMeta) schemeMeta.setAttribute("content", theme);
+        var themeMeta = document.querySelector('meta[name="theme-color"]');
+        if (themeMeta) themeMeta.setAttribute("content", theme === "dark" ? "#161918" : "#FAF8F5");
+      } catch (e) {}
+    })();
+  </script>
 
   <!-- OpenGraph Meta Tags -->
   <meta property="og:title" content="Dev Agency Dispatch — Live News Feed" />
-  <meta property="og:description" content="Discover the stories shaping technology, business, science, and the world." />
+  <meta property="og:description" content="Curated reporting across technology, business, science, and global affairs." />
   <meta property="og:type" content="website" />
 
   <title>Dev Agency Dispatch — Live News Feed</title>
 
-  <!-- Favicon -->
+  <!-- Favicon & PWA Manifest -->
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="manifest" href="manifest.webmanifest" />
 
-  <!-- Google Fonts: Plus Jakarta Sans & Inter -->
+  <!-- Editorial Typography: Newsreader (Serif Headlines) & Inter (Body) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&display=swap" rel="stylesheet" />
 
   <!-- Stylesheet -->
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
 
-  <!-- Top Navigation Bar -->
+  <!-- Single Clean Sticky Top Header -->
   <header class="site-header" id="site-header">
-    <div class="scroll-progress-bar" id="scroll-progress-bar" aria-hidden="true"></div>
+    <div class="scroll-progress-bar" id="scroll-progress" aria-hidden="true"></div>
     <div class="header-container">
-      
-      <!-- Brand Logo -->
-      <a href="#" class="brand-link" id="brand-home" aria-label="Dev Agency Dispatch Homepage">
-        <div class="brand-symbol">
+
+      <!-- 1. Brand Logo -->
+      <a href="#discover" class="brand-link" id="brand-home" aria-label="Dev Agency Dispatch Home">
+        <span class="brand-symbol" aria-hidden="true">
           <svg viewBox="0 0 40 40" fill="none" class="symbol-svg">
-            <rect width="40" height="40" rx="10" fill="url(#brandGrad)" />
-            <path d="M12 10H20C24.4183 10 28 13.5817 28 18V22C28 26.4183 24.4183 30 20 30H12V10Z" fill="#07090e" />
-            <path d="M16 14H19.5C22.5376 14 25 16.4624 25 19.5V20.5C25 23.5376 22.5376 26 19.5 26H16V14Z" fill="url(#brandGrad)" />
-            <circle cx="29" cy="11" r="3" fill="#38bdf8" />
-            <defs>
-              <linearGradient id="brandGrad" x1="0" y1="0" x2="40" y2="40">
-                <stop offset="0%" stop-color="#8b5cf6" />
-                <stop offset="50%" stop-color="#6366f1" />
-                <stop offset="100%" stop-color="#38bdf8" />
-              </linearGradient>
-            </defs>
+            <rect width="40" height="40" rx="10" fill="currentColor" />
+            <path d="M12 10H20.5C24.9183 10 28.5 13.5817 28.5 18V22C28.5 26.4183 24.9183 30 20.5 30H12V10Z" fill="#FAF8F5" />
+            <path d="M16.5 14.5H19.5C22.2614 14.5 24.5 16.7386 24.5 19.5V20.5C24.5 23.2614 22.2614 25.5 19.5 25.5H16.5V14.5Z" fill="currentColor" />
           </svg>
-        </div>
-        <div class="brand-text-wrap">
+        </span>
+        <span class="brand-text-wrap">
           <span class="brand-name">Dev Agency</span>
           <span class="brand-tag">DISPATCH</span>
-        </div>
+        </span>
       </a>
 
-      <!-- Desktop Navigation Links -->
-      <nav class="desktop-nav" aria-label="Main Navigation">
-        <a href="#discover" id="nav-discover" class="nav-item active">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"></circle>
-            <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
-          </svg>
-          <span>Discover</span>
-        </a>
-        <a href="#bookmarks" id="nav-bookmarks" class="nav-item">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
-          </svg>
-          <span>Bookmarks</span>
-          <span id="bookmark-count-badge" class="nav-badge" aria-label="Saved items count">0</span>
-        </a>
-        <a href="https://iamshkzahid.github.io/team-agency-portfolio/" class="nav-item portfolio-return" target="_blank" rel="noopener">
-          <span>← Back to Portfolio</span>
-        </a>
-      </nav>
+      <!-- Mobile Menu Toggle -->
+      <button
+        type="button"
+        id="mobile-menu-toggle"
+        class="mobile-menu-btn"
+        aria-label="Toggle navigation menu"
+        aria-expanded="false"
+        aria-controls="header-nav-region"
+      >
+        <span class="hamburger-bar"></span>
+        <span class="hamburger-bar"></span>
+        <span class="hamburger-bar"></span>
+      </button>
 
-      <!-- Right Header Controls -->
-      <div class="header-actions">
-        <!-- Search Trigger / Shortcut Hint -->
-        <button type="button" class="quick-search-hint" onclick="document.getElementById('search-input')?.focus();" aria-label="Focus search input" title="Press / to search">
-          <svg class="search-mini-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <!-- Responsive Navigation, Search & Utility Controls (Zero Duplicate Links) -->
+      <div class="header-nav-region" id="header-nav-region">
+        <!-- 2. Primary Tabs: Discover & Bookmarks -->
+        <nav class="primary-nav" aria-label="Primary Navigation">
+          <a href="#discover" id="nav-discover" class="nav-item active" aria-current="page">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"></circle>
+              <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+            </svg>
+            <span>Discover</span>
+          </a>
+          <a href="#bookmarks" id="nav-bookmarks" class="nav-item">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+            </svg>
+            <span>Bookmarks</span>
+            <span id="bookmark-count-badge" class="nav-badge" aria-label="Saved bookmarks count">0</span>
+          </a>
+        </nav>
+
+        <!-- 3. Search Bar (with / shortcut) -->
+        <form id="search-form" class="header-search-form" role="search">
+          <svg class="search-lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
           </svg>
-          <span class="search-hint-text">Search</span>
-          <kbd class="shortcut-key">/</kbd>
-        </button>
+          <input
+            type="search"
+            id="search-input"
+            placeholder="Search stories, topics..."
+            autocomplete="off"
+            spellcheck="false"
+            aria-label="Search news stories and topics"
+          />
+          <button type="button" id="search-clear-btn" class="search-clear-btn" aria-label="Clear search" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+          <kbd class="shortcut-key" id="search-shortcut-hint" aria-hidden="true">/</kbd>
+        </form>
 
-        <!-- API Key Settings Button -->
-        <button type="button" id="api-settings-btn" class="header-icon-btn api-settings-btn" aria-label="Configure API Key" title="API Key Settings">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 2l-2 2m-1.5 1.5L16 7l-1.5-1.5-4.5 4.5a6 6 0 1 0 2.5 2.5l4.5-4.5L18.5 9.5 20 8l-1.5-1.5L21 4.5 22 3.5 21 2z"/>
-            <circle cx="7.5" cy="16.5" r="1.5"/>
-          </svg>
-          <span class="api-status-dot" id="api-status-dot" title="Key status"></span>
-        </button>
+        <!-- 4. API Key Status Button, Theme Toggle & 5. Single Back to Portfolio Link -->
+        <div class="header-actions">
+          <button type="button" id="api-settings-btn" class="api-status-btn" aria-label="Configure API Key" title="Configure NewsData.io API Key">
+            <span class="api-status-dot" id="api-status-dot" aria-hidden="true"></span>
+            <span class="api-status-label" id="api-status-label">Demo</span>
+          </button>
 
-        <!-- Theme Toggle Button -->
-        <button type="button" id="theme-toggle" class="theme-toggle-btn" aria-label="Toggle visual theme" title="Toggle theme">
-          <!-- Populated by theme.js -->
-        </button>
+          <button type="button" id="theme-toggle" class="theme-toggle-btn" aria-label="Switch to dark mode" title="Toggle dark/light theme">
+            <!-- Populated by theme.js -->
+          </button>
 
-        <!-- Mobile Menu Toggle Button -->
-        <button type="button" id="mobile-menu-toggle" class="mobile-menu-btn" aria-label="Toggle mobile menu" aria-expanded="false">
-          <span class="hamburger-bar"></span>
-          <span class="hamburger-bar"></span>
-          <span class="hamburger-bar"></span>
-        </button>
+          <a href="https://iamshkzahid.github.io/team-agency-portfolio/" class="portfolio-link" target="_blank" rel="noopener noreferrer">
+            <span>← Back to Portfolio</span>
+          </a>
+        </div>
       </div>
 
-    </div>
-
-    <!-- Mobile Navigation Drawer -->
-    <div id="mobile-drawer" class="mobile-drawer" aria-label="Mobile Navigation">
-      <div class="mobile-drawer-inner">
-        <a href="#discover" id="mobile-nav-discover" class="mobile-nav-link active">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"></circle>
-            <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
-          </svg>
-          <span>Discover Stories</span>
-        </a>
-        <a href="#bookmarks" id="mobile-nav-bookmarks" class="mobile-nav-link">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
-          </svg>
-          <span>Saved Articles</span>
-        </a>
-        <button type="button" id="mobile-api-settings-btn" class="mobile-nav-link mobile-btn-link">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 2l-2 2m-1.5 1.5L16 7l-1.5-1.5-4.5 4.5a6 6 0 1 0 2.5 2.5l4.5-4.5L18.5 9.5 20 8l-1.5-1.5L21 4.5 22 3.5 21 2z"/>
-            <circle cx="7.5" cy="16.5" r="1.5"/>
-          </svg>
-          <span>API Key Settings</span>
-        </button>
-        <a href="https://iamshkzahid.github.io/team-agency-portfolio/" class="mobile-nav-link external-link" target="_blank" rel="noopener">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3"/>
-          </svg>
-          <span>← Back to Portfolio</span>
-        </a>
-      </div>
     </div>
   </header>
 
@@ -150,143 +145,94 @@
   <main class="main-content">
     <div class="container">
 
-      <!-- Editorial Hero & Search Section -->
+      <!-- Compact, Uncluttered Editorial Hero -->
       <section class="editorial-hero" aria-label="Editorial Header">
-        <div class="hero-glow-orb"></div>
-        <div class="hero-inner">
-          <div class="hero-badge">
-            <span class="live-beacon">
-              <span class="beacon-core"></span>
-              <span class="beacon-ring"></span>
-            </span>
-            <span class="hero-badge-text">REAL-TIME GLOBAL DISPATCH</span>
-          </div>
-
-          <h1 class="hero-headline">News, without the noise.</h1>
-          <p class="hero-subtext">Discover the stories shaping technology, business, science, and the world.</p>
-
-          <!-- Search Form -->
-          <div class="hero-search-wrapper">
-            <form id="search-form" class="hero-search-form" role="search">
-              <div class="search-input-group">
-                <svg class="search-lead-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <circle cx="11" cy="11" r="8"></circle>
-                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                </svg>
-                <input
-                  type="search"
-                  id="search-input"
-                  placeholder="Search topics, companies, or keywords... (Press / to focus)"
-                  autocomplete="off"
-                  spellcheck="false"
-                  aria-label="Search news topics, companies, and keywords"
-                />
-                <button type="button" id="search-clear-btn" class="search-clear-btn" aria-label="Clear search input" style="display: none;">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <line x1="18" y1="6" x2="6" y2="18"></line>
-                    <line x1="6" y1="6" x2="18" y2="18"></line>
-                  </svg>
-                </button>
-              </div>
-              <button type="submit" id="search-submit-btn" class="btn btn-primary btn-search-submit">
-                <span>Search</span>
-                <svg class="btn-arrow-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M5 12h14M12 5l7 7-7 7"/>
-                </svg>
-              </button>
-            </form>
-
-            <!-- Recent Searches Strip -->
-            <div id="recent-searches-container" class="recent-searches-strip" style="display: none;">
-              <span class="recent-label">Recent:</span>
-              <div id="recent-chips" class="recent-chips"></div>
-              <button type="button" id="clear-recent-btn" class="clear-recent-btn" title="Clear recent searches">Clear</button>
+        <div class="hero-top-row">
+          <div class="hero-copy">
+            <div class="hero-eyebrow">
+              <span class="live-dot" aria-hidden="true"></span>
+              <span>REAL-TIME EDITORIAL DISPATCH</span>
             </div>
-          </div>
-
-          <!-- Active Search Indicator Banner -->
-          <div id="active-search-indicator" class="active-search-banner" style="display: none;" role="status">
-            <!-- Populated dynamically by ui.js -->
-          </div>
-
-          <!-- Curated Preview Banner -->
-          <div id="preview-mode-banner" class="preview-mode-banner" style="display: none;" role="status">
-            <!-- Populated dynamically by ui.js -->
+            <h1 class="hero-headline">News, without the noise.</h1>
+            <p class="hero-subtext">Curated reporting across technology, business, science, and global affairs.</p>
           </div>
         </div>
+
+        <!-- Recent Searches Strip -->
+        <div id="recent-searches-container" class="recent-searches-strip" hidden>
+          <span class="recent-label">Recent:</span>
+          <div id="recent-chips" class="recent-chips"></div>
+          <button type="button" id="clear-recent-btn" class="clear-recent-btn">Clear</button>
+        </div>
+
+        <!-- Active Search Indicator Banner -->
+        <div id="active-search-indicator" class="status-banner active-search-banner" hidden role="status"></div>
+
+        <!-- Subtle Dismissible Demo / API Fallback Banner -->
+        <div id="preview-mode-banner" class="status-banner preview-mode-banner" hidden role="status"></div>
       </section>
 
-      <!-- Category Filter Navigation Bar -->
-      <nav class="category-nav-bar" aria-label="News Categories">
-        <div class="category-scroll-container">
+      <!-- Category & Trending Filter Bar -->
+      <section class="filter-bar" aria-label="Filters and Trending Topics">
+        <nav class="category-nav-bar" aria-label="News Categories">
           <div class="category-pills" role="tablist">
-            <button type="button" class="category-pill active" data-category="top" role="tab" aria-selected="true">
-              <span class="pill-dot"></span>
-              <span>Top Stories</span>
-            </button>
-            <button type="button" class="category-pill" data-category="technology" role="tab" aria-selected="false">
-              <span>Technology</span>
-            </button>
-            <button type="button" class="category-pill" data-category="business" role="tab" aria-selected="false">
-              <span>Business</span>
-            </button>
-            <button type="button" class="category-pill" data-category="world" role="tab" aria-selected="false">
-              <span>World</span>
-            </button>
-            <button type="button" class="category-pill" data-category="science" role="tab" aria-selected="false">
-              <span>Science</span>
-            </button>
-            <button type="button" class="category-pill" data-category="health" role="tab" aria-selected="false">
-              <span>Health</span>
-            </button>
-            <button type="button" class="category-pill" data-category="sports" role="tab" aria-selected="false">
-              <span>Sports</span>
-            </button>
-            <button type="button" class="category-pill" data-category="entertainment" role="tab" aria-selected="false">
-              <span>Entertainment</span>
-            </button>
+            <button type="button" class="category-pill active" data-category="top" role="tab" aria-selected="true">Top Stories</button>
+            <button type="button" class="category-pill" data-category="technology" role="tab" aria-selected="false">Technology</button>
+            <button type="button" class="category-pill" data-category="business" role="tab" aria-selected="false">Business</button>
+            <button type="button" class="category-pill" data-category="world" role="tab" aria-selected="false">World</button>
+            <button type="button" class="category-pill" data-category="science" role="tab" aria-selected="false">Science</button>
+            <button type="button" class="category-pill" data-category="health" role="tab" aria-selected="false">Health</button>
+            <button type="button" class="category-pill" data-category="sports" role="tab" aria-selected="false">Sports</button>
+            <button type="button" class="category-pill" data-category="entertainment" role="tab" aria-selected="false">Entertainment</button>
           </div>
-        </div>
-      </nav>
+        </nav>
 
-      <!-- Trending Topics Strip -->
-      <section class="trending-strip-section" aria-label="Live Trending Topics">
         <div class="trending-strip-inner">
-          <div class="trending-label">
-            <svg class="flame-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 3z"/>
+          <span class="trending-label">
+            <svg class="flame-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
             </svg>
-            <span>TRENDING:</span>
-          </div>
+            <span>Trending</span>
+          </span>
           <div class="trending-chips" id="trending-topics-container">
-            <button type="button" class="trend-chip" data-topic="Artificial Intelligence">AI & Robotics</button>
-            <button type="button" class="trend-chip" data-topic="Global Economy">Global Markets</button>
-            <button type="button" class="trend-chip" data-topic="Clean Energy">Climate & Clean Energy</button>
-            <button type="button" class="trend-chip" data-topic="Cybersecurity">Cybersecurity</button>
-            <button type="button" class="trend-chip" data-topic="Semiconductors">Semiconductors</button>
-            <button type="button" class="trend-chip" data-topic="Space Exploration">Space Exploration</button>
-            <button type="button" class="trend-chip" data-topic="Electric Vehicles">Electric Vehicles</button>
+            <button type="button" class="trend-chip" data-topic="Artificial Intelligence" aria-pressed="false">AI &amp; Robotics</button>
+            <button type="button" class="trend-chip" data-topic="Global Economy" aria-pressed="false">Global Markets</button>
+            <button type="button" class="trend-chip" data-topic="Clean Energy" aria-pressed="false">Climate &amp; Clean Energy</button>
+            <button type="button" class="trend-chip" data-topic="Cybersecurity" aria-pressed="false">Cybersecurity</button>
+            <button type="button" class="trend-chip" data-topic="Semiconductors" aria-pressed="false">Semiconductors</button>
+            <button type="button" class="trend-chip" data-topic="Space Exploration" aria-pressed="false">Space Exploration</button>
+            <button type="button" class="trend-chip" data-topic="Electric Vehicles" aria-pressed="false">Electric Vehicles</button>
           </div>
         </div>
       </section>
 
       <!-- Featured Story & Top Headlines Editorial Showcase -->
       <section id="editorial-showcase" class="editorial-showcase-grid" aria-label="Featured Story and Top Headlines">
-        <!-- Rendered dynamically by ui.js -->
+        <div id="featured-story" class="featured-story-slot"></div>
+        <aside id="top-headlines-panel" class="top-headlines-panel" aria-label="Top Headlines">
+          <div class="panel-header">
+            <div class="panel-header-left">
+              <span class="panel-indicator" aria-hidden="true"></span>
+              <h2 id="headlines-panel-title" class="panel-title">Top Headlines</h2>
+            </div>
+            <span class="panel-badge" id="headlines-panel-badge">Dispatch</span>
+          </div>
+          <div id="headlines-list" class="headlines-list"></div>
+        </aside>
       </section>
 
       <!-- Latest Stories Section & Articles Grid -->
       <section class="stories-feed-section" aria-label="Stories Feed">
         <div class="feed-header-bar">
           <div class="feed-header-left">
-            <span class="feed-indicator-line"></span>
+            <span class="feed-indicator-line" aria-hidden="true"></span>
             <h2 id="stories-section-title" class="stories-feed-title">Latest Stories</h2>
           </div>
+
           <div class="feed-header-controls">
-            <!-- Region Edition Selector -->
-            <div class="edition-control-group">
-              <label for="edition-select" class="sort-label">Region:</label>
-              <select id="edition-select" class="sort-select edition-select" aria-label="Select news region edition">
+            <div class="control-group">
+              <label for="edition-select" class="control-label">Region</label>
+              <select id="edition-select" class="control-select" aria-label="Select news region">
                 <option value="us" selected>US</option>
                 <option value="gb">UK</option>
                 <option value="ca">CA</option>
@@ -295,66 +241,52 @@
               </select>
             </div>
 
-            <!-- Sort Filter -->
-            <div class="sort-control-group">
-              <label for="sort-select" class="sort-label">Sort:</label>
-              <select id="sort-select" class="sort-select" aria-label="Sort articles">
+            <div class="control-group">
+              <label for="sort-select" class="control-label">Sort</label>
+              <select id="sort-select" class="control-select" aria-label="Sort articles">
                 <option value="latest" selected>Latest First</option>
                 <option value="oldest">Oldest First</option>
               </select>
             </div>
-            <!-- Live Refresh Button -->
-            <button type="button" id="refresh-btn" class="refresh-feed-btn" aria-label="Refresh feed" title="Refresh latest articles">
-              <svg class="refresh-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+
+            <button type="button" id="refresh-btn" class="refresh-feed-btn" aria-label="Refresh feed" title="Refresh articles">
+              <svg class="refresh-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
               </svg>
             </button>
           </div>
         </div>
 
-        <!-- News Grid Container -->
+        <!-- Bookmarks Management Toolbar (shown only in Bookmarks view) -->
+        <div id="bookmarks-toolbar" class="bookmarks-toolbar" hidden></div>
+
+        <!-- News Grid & State Container -->
         <div id="news-container" class="news-container">
-          <!-- Populated by ui.js -->
+          <div id="stories-grid" class="news-grid"></div>
         </div>
       </section>
 
     </div>
   </main>
 
-  <!-- Site Footer -->
+  <!-- Clean Minimal Footer -->
   <footer class="site-footer">
     <div class="container footer-container">
-      <div class="footer-top">
-        <div class="footer-brand">
-          <div class="footer-logo">
-            <span class="footer-brand-title">Dev Agency Dispatch</span>
-            <span class="footer-status-pill">
-              <span class="status-live-dot"></span>
-              Live Pipeline Active
-            </span>
-          </div>
-          <p class="footer-tagline">
-            Curated, real-time news intelligence engineered with modern web standards and high-reliability data pipelines.
-          </p>
-        </div>
-        <div class="footer-links">
-          <a href="https://iamshkzahid.github.io/team-agency-portfolio/" class="footer-link" target="_blank" rel="noopener">← Dev Agency Portfolio</a>
-          <a href="#site-header" class="footer-link">Back to Top ↑</a>
-        </div>
+      <div class="footer-left">
+        <span class="footer-brand-title">Dev Agency Dispatch</span>
+        <span class="footer-divider" aria-hidden="true">·</span>
+        <span class="footer-copy">Calm, reader-first news curation powered by NewsData.io</span>
       </div>
-      <div class="footer-bottom">
-        <p class="footer-copy">© 2026 Dev Agency. Built with precision for the modern editorial web.</p>
-        <p class="footer-source-note">Powered by NewsData.io REST Protocol.</p>
-      </div>
+      <a href="#site-header" class="footer-link">Back to Top ↑</a>
     </div>
   </footer>
 
-  <!-- API Key Configuration Dialog -->
-  <dialog id="api-key-dialog" class="editorial-dialog" aria-labelledby="api-dialog-title">
+  <!-- API Key Configuration Dialog (Hidden by default until opened via showModal) -->
+  <dialog id="api-key-dialog" class="editorial-dialog" closedby="any" aria-labelledby="api-dialog-title">
     <div class="dialog-content">
       <div class="dialog-header">
         <div class="dialog-title-wrap">
-          <div class="dialog-icon-badge">
+          <div class="dialog-icon-badge" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M21 2l-2 2m-1.5 1.5L16 7l-1.5-1.5-4.5 4.5a6 6 0 1 0 2.5 2.5l4.5-4.5L18.5 9.5 20 8l-1.5-1.5L21 4.5 22 3.5 21 2z"/>
               <circle cx="7.5" cy="16.5" r="1.5"/>
@@ -362,11 +294,11 @@
           </div>
           <div>
             <h2 id="api-dialog-title" class="dialog-title">API Configuration</h2>
-            <p class="dialog-subtitle">Configure your personal NewsData.io credentials</p>
+            <p class="dialog-subtitle">Connect your personal NewsData.io API key</p>
           </div>
         </div>
-        <button type="button" id="close-api-dialog" class="dialog-close-btn" aria-label="Close dialog">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <button type="button" id="close-api-dialog" class="dialog-close-btn" aria-label="Close API configuration dialog">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
           </svg>
@@ -375,33 +307,34 @@
 
       <div class="dialog-body">
         <div class="api-status-banner" id="api-status-banner">
-          <span class="status-indicator-dot"></span>
-          <span id="api-status-text">Checking status...</span>
+          <span class="status-indicator-dot" aria-hidden="true"></span>
+          <span id="api-status-text"></span>
         </div>
 
         <form id="api-key-form" class="dialog-form" onsubmit="return false;">
           <div class="form-group">
             <div class="form-label-row">
               <label for="api-key-input" class="form-label">NewsData.io API Key</label>
-              <a href="https://newsdata.io/register" target="_blank" rel="noopener" class="form-help-link">Get Free Key (200 req/day) ↗</a>
+              <a href="https://newsdata.io/register" target="_blank" rel="noopener noreferrer" class="form-help-link">Get Free Key (200 req/day) ↗</a>
             </div>
             <div class="input-password-wrapper">
-              <input 
-                type="password" 
-                id="api-key-input" 
-                class="form-input" 
-                placeholder="pub_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" 
-                autocomplete="off" 
+              <input
+                type="password"
+                id="api-key-input"
+                class="form-input"
+                placeholder="pub_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                autocomplete="off"
                 spellcheck="false"
+                autofocus
               />
-              <button type="button" id="toggle-key-visibility" class="toggle-visibility-btn" aria-label="Show or hide API key">
-                <svg id="eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <button type="button" id="toggle-key-visibility" class="toggle-visibility-btn" aria-label="Show API key">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
                   <circle cx="12" cy="12" r="3"></circle>
                 </svg>
               </button>
             </div>
-            <p class="form-hint">Stored securely in your local browser storage. Never sent to any third party.</p>
+            <p class="form-hint">Saved only in your browser's localStorage. Without a key, curated demo stories load automatically.</p>
           </div>
 
           <div class="dialog-actions">
@@ -414,12 +347,12 @@
     </div>
   </dialog>
 
-  <!-- Share Story Dialog -->
-  <dialog id="share-dialog" class="editorial-dialog share-dialog" aria-labelledby="share-dialog-title">
+  <!-- Share Story Dialog (Hidden by default, no placeholder text leaked) -->
+  <dialog id="share-dialog" class="editorial-dialog share-dialog" closedby="any" aria-labelledby="share-dialog-title">
     <div class="dialog-content">
       <div class="dialog-header">
         <div class="dialog-title-wrap">
-          <div class="dialog-icon-badge">
+          <div class="dialog-icon-badge" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="18" cy="5" r="3"></circle>
               <circle cx="6" cy="12" r="3"></circle>
@@ -430,11 +363,11 @@
           </div>
           <div>
             <h2 id="share-dialog-title" class="dialog-title">Share Story</h2>
-            <p class="dialog-subtitle">Distribute dispatch across your network</p>
+            <p class="dialog-subtitle">Copy link or share directly</p>
           </div>
         </div>
         <button type="button" id="close-share-dialog" class="dialog-close-btn" aria-label="Close share dialog">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
           </svg>
@@ -442,21 +375,19 @@
       </div>
 
       <div class="dialog-body">
-        <!-- Story Preview Card -->
         <div class="share-preview-card" id="share-preview-card">
           <div class="share-preview-meta">
-            <span id="share-preview-source" class="share-preview-source">Source</span>
-            <span class="meta-separator">•</span>
-            <span id="share-preview-time" class="share-preview-time">Recent</span>
+            <span id="share-preview-source" class="share-preview-source"></span>
+            <span class="meta-separator" aria-hidden="true">·</span>
+            <span id="share-preview-time" class="share-preview-time"></span>
           </div>
-          <h4 id="share-preview-title" class="share-preview-title">Story Title</h4>
+          <h3 id="share-preview-title" class="share-preview-title"></h3>
         </div>
 
-        <!-- Quick Copy Link Box -->
         <div class="share-link-group">
-          <input type="text" id="share-link-input" class="form-input share-link-input" readonly />
+          <input type="text" id="share-link-input" class="form-input share-link-input" aria-label="Story URL" readonly />
           <button type="button" id="copy-share-link-btn" class="btn btn-primary btn-copy-link">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
               <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
             </svg>
@@ -464,28 +395,27 @@
           </button>
         </div>
 
-        <!-- Social Share Buttons -->
         <div class="social-share-row">
-          <a href="#" id="share-x-btn" target="_blank" rel="noopener" class="social-btn social-x" title="Share to X">
-            <svg viewBox="0 0 24 24" fill="currentColor">
+          <a href="#" id="share-x-btn" target="_blank" rel="noopener noreferrer" class="social-btn social-x">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
             </svg>
-            <span>X (Twitter)</span>
+            <span>X</span>
           </a>
-          <a href="#" id="share-linkedin-btn" target="_blank" rel="noopener" class="social-btn social-linkedin" title="Share to LinkedIn">
-            <svg viewBox="0 0 24 24" fill="currentColor">
+          <a href="#" id="share-linkedin-btn" target="_blank" rel="noopener noreferrer" class="social-btn social-linkedin">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.783 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/>
             </svg>
             <span>LinkedIn</span>
           </a>
-          <a href="#" id="share-whatsapp-btn" target="_blank" rel="noopener" class="social-btn social-whatsapp" title="Share via WhatsApp">
-            <svg viewBox="0 0 24 24" fill="currentColor">
+          <a href="#" id="share-whatsapp-btn" target="_blank" rel="noopener noreferrer" class="social-btn social-whatsapp">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981z"/>
             </svg>
             <span>WhatsApp</span>
           </a>
-          <a href="#" id="share-reddit-btn" target="_blank" rel="noopener" class="social-btn social-reddit" title="Share to Reddit">
-            <svg viewBox="0 0 24 24" fill="currentColor">
+          <a href="#" id="share-reddit-btn" target="_blank" rel="noopener noreferrer" class="social-btn social-reddit">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M12 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0zm5.01 4.744c.688 0 1.25.561 1.25 1.249a1.25 1.25 0 0 1-2.498.056l-2.597-.547-.8 3.747c1.824.07 3.48.632 4.674 1.488.308-.309.73-.491 1.207-.491.968 0 1.754.786 1.754 1.754 0 .716-.435 1.333-1.01 1.614a3.111 3.111 0 0 1 .042.52c0 2.694-3.13 4.87-7.004 4.87-3.874 0-7.004-2.176-7.004-4.87 0-.183.015-.366.043-.534A1.748 1.748 0 0 1 4.028 12c0-.968.786-1.754 1.754-1.754.463 0 .898.196 1.207.49 1.207-.883 2.878-1.43 4.744-1.487l.885-4.182a.342.342 0 0 1 .14-.197.35.35 0 0 1 .238-.042l2.906.617a1.214 1.214 0 0 1 1.108-.703zM9.25 12C8.561 12 8 12.562 8 13.25c0 .687.561 1.248 1.25 1.248.687 0 1.248-.561 1.248-1.249 0-.688-.561-1.249-1.249-1.249zm5.5 0c-.687 0-1.248.561-1.248 1.25 0 .687.561 1.248 1.249 1.248.688 0 1.249-.561 1.249-1.249 0-.687-.562-1.249-1.25-1.249zm-5.466 3.99a.327.327 0 0 0-.231.096.35.35 0 0 0 0 .486c.72.72 1.802 1.09 2.947 1.09 1.146 0 2.228-.37 2.948-1.09a.35.35 0 0 0 0-.486.327.327 0 0 0-.486 0c-.57.57-1.46.858-2.462.858-.999 0-1.89-.288-2.46-.858a.327.327 0 0 0-.256-.096z"/>
             </svg>
             <span>Reddit</span>
@@ -495,13 +425,14 @@
     </div>
   </dialog>
 
-  <!-- Quick Reader / Article Preview Modal -->
-  <dialog id="reader-modal" class="editorial-dialog reader-modal" aria-labelledby="reader-modal-title">
+  <!-- Article Reader Modal (Hidden by default, 68ch reading column, graceful media fallback) -->
+  <dialog id="reader-modal" class="editorial-dialog reader-modal" closedby="any" aria-labelledby="reader-modal-title">
     <div class="reader-modal-inner">
       <div class="reader-modal-media" id="reader-modal-media">
-        <img id="reader-modal-img" src="" alt="" class="reader-media-img" />
-        <button type="button" id="close-reader-modal" class="dialog-close-btn reader-close-btn" aria-label="Close reader">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <img id="reader-modal-img" alt="" class="reader-media-img" hidden />
+        <div id="reader-media-fallback" class="media-fallback media-fallback-reader" hidden></div>
+        <button type="button" id="close-reader-modal" class="dialog-close-btn reader-close-btn" aria-label="Close article reader" autofocus>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
           </svg>
@@ -509,35 +440,36 @@
       </div>
 
       <div class="reader-modal-body">
-        <div class="reader-meta-row">
-          <span id="reader-category-pill" class="category-badge">Category</span>
-          <span class="meta-separator">•</span>
-          <span id="reader-source-name" class="reader-source-name">Publisher</span>
-          <span class="meta-separator">•</span>
-          <time id="reader-pub-time" class="pub-time">Just now</time>
-          <span class="meta-separator">•</span>
-          <span id="reader-read-time" class="read-estimate">2 min read</span>
+        <div class="reader-prose">
+          <div class="reader-meta-row">
+            <span id="reader-category-pill" class="category-badge"></span>
+            <span class="meta-separator" aria-hidden="true">·</span>
+            <span id="reader-source-name" class="reader-source-name"></span>
+            <span class="meta-separator" aria-hidden="true">·</span>
+            <time id="reader-pub-time" class="pub-time"></time>
+            <span class="meta-separator" aria-hidden="true">·</span>
+            <span id="reader-read-time" class="read-estimate"></span>
+          </div>
+
+          <h2 id="reader-modal-title" class="reader-modal-headline"></h2>
+          <p id="reader-modal-summary" class="reader-modal-text"></p>
         </div>
-
-        <h2 id="reader-modal-title" class="reader-modal-headline">Headline</h2>
-
-        <p id="reader-modal-summary" class="reader-modal-text">Summary text</p>
 
         <div class="reader-modal-actions">
           <a href="#" id="reader-open-external" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-reader-primary">
-            <span>Read Complete Article at Publisher</span>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <span>Read Full Article</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3"/>
             </svg>
           </a>
           <button type="button" id="reader-bookmark-btn" class="btn btn-secondary btn-reader-secondary" data-action="bookmark">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
             </svg>
             <span id="reader-bookmark-text">Save</span>
           </button>
           <button type="button" id="reader-share-btn" class="btn btn-secondary btn-reader-secondary" data-action="share">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <circle cx="18" cy="5" r="3"></circle>
               <circle cx="6" cy="12" r="3"></circle>
               <circle cx="18" cy="19" r="3"></circle>
