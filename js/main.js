@@ -1,24 +1,30 @@
 /* ============================================
    MAIN.JS — Application Controller
-   Coordinates state, API requests, event listeners,
-   bookmarks, search, and navigation.
+   Coordinates state, debounced search, trending topics,
+   bookmarks, modals, and keyboard shortcuts.
    ============================================ */
+
+const RECENT_SEARCHES_KEY = "dev_agency_recent_searches";
+const COUNTRY_STORAGE_KEY = "dev_agency_country";
+const SEARCH_DEBOUNCE_MS = 400;
 
 const appState = {
   currentCategory: "top",
   currentQuery: "",
+  activeTopic: "",
   activeView: "discover", // 'discover' | 'bookmarks'
-  currentSort: "latest",   // 'latest' | 'oldest'
+  currentSort: "latest",  // 'latest' | 'oldest'
   articles: [],
-  isLoading: false,
-  isFallbackPreview: false
+  requestSeq: 0,
+  isFallbackPreview: false,
+  lastNotice: null
 };
 
+let searchDebounceTimer = null;
+
 document.addEventListener("DOMContentLoaded", function () {
-  // 1. Initialize bookmark badge counter
   updateBookmarkBadgeCount();
 
-  // 2. Setup all UI controls and event listeners
   initNavigation();
   initSearch();
   initCategoryFilters();
@@ -32,88 +38,97 @@ document.addEventListener("DOMContentLoaded", function () {
   initGlobalDelegation();
   initKeyboardShortcuts();
 
-  // 3. Load initial top stories
   loadCategory("top");
 });
 
 /**
- * Loads articles for a category with optional forced cache bypass.
+ * Loads articles for a category with optional cache bypass.
  */
 async function loadCategory(category, forceRefresh = false) {
-  if (appState.isLoading) return;
-  appState.isLoading = true;
+  const seq = ++appState.requestSeq;
   appState.currentCategory = category || "top";
   appState.currentQuery = "";
+  appState.activeTopic = "";
   appState.activeView = "discover";
 
-  // Update navigation visual state
   updateNavViewState("discover");
-
-  // Show skeleton animation
+  setCategoryActiveState(appState.currentCategory);
+  clearTrendingActiveStates();
   showEditorialLoading();
 
   try {
     const result = await fetchTopHeadlines(appState.currentCategory, forceRefresh);
+    if (seq !== appState.requestSeq) return;
 
     if (result.success) {
       appState.isFallbackPreview = Boolean(result.isFallbackPreview);
+      appState.lastNotice = result.notice || null;
       appState.articles = applySort(result.articles, appState.currentSort);
       renderEditorialLayout(appState.articles, {
         isSearch: false,
         category: appState.currentCategory,
         view: "discover",
-        isFallbackPreview: appState.isFallbackPreview
+        isFallbackPreview: appState.isFallbackPreview,
+        notice: appState.lastNotice
       });
     } else {
       showErrorState(result.error, () => loadCategory(appState.currentCategory, true));
     }
   } catch (err) {
+    if (seq !== appState.requestSeq) return;
     console.error("Load category error:", err);
     showErrorState("Unable to retrieve stories at this time.", () => loadCategory(appState.currentCategory, true));
-  } finally {
-    appState.isLoading = false;
   }
 }
 
 /**
  * Searches articles across sources by keyword.
  */
-async function executeSearch(query, forceRefresh = false) {
+async function executeSearch(query, forceRefresh = false, options = {}) {
   const trimmed = (query || "").trim();
-  if (!trimmed) return;
+  if (!trimmed) {
+    loadCategory(appState.currentCategory, forceRefresh);
+    return;
+  }
 
-  if (appState.isLoading) return;
-  appState.isLoading = true;
+  const seq = ++appState.requestSeq;
   appState.currentQuery = trimmed;
+  appState.activeTopic = options.topic || "";
   appState.activeView = "discover";
 
   updateNavViewState("discover");
   clearCategoryActiveStates();
+  if (!options.topic) {
+    clearTrendingActiveStates();
+  }
   showEditorialLoading();
 
   try {
-    const result = await searchNews(trimmed, forceRefresh);
+    const result = await searchNews(trimmed, forceRefresh, appState.currentCategory);
+    if (seq !== appState.requestSeq) return;
 
     if (result.success) {
-      addRecentSearch(trimmed);
+      if (!options.skipRecent) {
+        addRecentSearch(trimmed);
+      }
       appState.isFallbackPreview = Boolean(result.isFallbackPreview);
+      appState.lastNotice = result.notice || null;
       appState.articles = applySort(result.articles, appState.currentSort);
       renderEditorialLayout(appState.articles, {
         isSearch: true,
         query: trimmed,
         category: appState.currentCategory,
         view: "discover",
-        isFallbackPreview: appState.isFallbackPreview
+        isFallbackPreview: appState.isFallbackPreview,
+        notice: appState.lastNotice
       });
     } else {
-      showErrorState(result.error, () => executeSearch(trimmed, true));
+      showErrorState(result.error, () => executeSearch(trimmed, true, options));
     }
   } catch (err) {
+    if (seq !== appState.requestSeq) return;
     console.error("Search error:", err);
-    showErrorState("Search request failed. Please check your network.", () => executeSearch(trimmed, true));
-  } finally {
-    appState.isLoading = false;
-
+    showErrorState("Search request failed.", () => executeSearch(trimmed, true, options));
   }
 }
 
@@ -121,16 +136,20 @@ async function executeSearch(query, forceRefresh = false) {
  * Displays the saved articles / bookmarks view.
  */
 function showBookmarksView() {
+  appState.requestSeq++;
   appState.activeView = "bookmarks";
+  appState.activeTopic = "";
   updateNavViewState("bookmarks");
   clearCategoryActiveStates();
+  clearTrendingActiveStates();
 
   const saved = getSavedArticles();
   appState.articles = applySort(saved, appState.currentSort);
 
   renderEditorialLayout(appState.articles, {
     view: "bookmarks",
-    category: "saved"
+    category: "saved",
+    isFallbackPreview: appState.isFallbackPreview
   });
 }
 
@@ -144,77 +163,66 @@ function applySort(articles, sortMode) {
   return list.sort((a, b) => {
     const dateA = a.pubDate ? new Date(a.pubDate).getTime() : 0;
     const dateB = b.pubDate ? new Date(b.pubDate).getTime() : 0;
-
-    if (sortMode === "oldest") {
-      return dateA - dateB;
-    }
-    // Default 'latest'
-    return dateB - dateA;
+    return sortMode === "oldest" ? dateA - dateB : dateB - dateA;
   });
 }
 
 /**
- * Setup navigation items (Discover, Bookmarks, Portfolio).
+ * Sets up navigation links (Brand Home, Discover, Bookmarks).
  */
 function initNavigation() {
+  const brandHome = document.getElementById("brand-home");
   const navDiscover = document.getElementById("nav-discover");
   const navBookmarks = document.getElementById("nav-bookmarks");
-  const mobileNavDiscover = document.getElementById("mobile-nav-discover");
-  const mobileNavBookmarks = document.getElementById("mobile-nav-bookmarks");
 
-  if (navDiscover) {
-    navDiscover.addEventListener("click", (e) => {
-      e.preventDefault();
-      if (appState.activeView !== "discover") {
-        loadCategory(appState.currentCategory);
-      }
-    });
+  function goDiscover(e) {
+    e.preventDefault();
+    if (typeof closeMobileMenu === "function") closeMobileMenu();
+    if (appState.activeView !== "discover" || appState.currentQuery) {
+      clearSearchInputUi();
+      loadCategory(appState.currentCategory);
+    }
   }
+
+  if (brandHome) brandHome.addEventListener("click", goDiscover);
+  if (navDiscover) navDiscover.addEventListener("click", goDiscover);
 
   if (navBookmarks) {
     navBookmarks.addEventListener("click", (e) => {
       e.preventDefault();
-      showBookmarksView();
-    });
-  }
-
-  if (mobileNavDiscover) {
-    mobileNavDiscover.addEventListener("click", (e) => {
-      e.preventDefault();
-      closeMobileMenu();
-      if (appState.activeView !== "discover") {
-        loadCategory(appState.currentCategory);
-      }
-    });
-  }
-
-  if (mobileNavBookmarks) {
-    mobileNavBookmarks.addEventListener("click", (e) => {
-      e.preventDefault();
-      closeMobileMenu();
+      if (typeof closeMobileMenu === "function") closeMobileMenu();
       showBookmarksView();
     });
   }
 }
 
 /**
- * Updates navbar active indicator between Discover and Bookmarks.
+ * Updates header navigation active tab state.
  */
 function updateNavViewState(activeView) {
   const navDiscover = document.getElementById("nav-discover");
   const navBookmarks = document.getElementById("nav-bookmarks");
-  const mobileNavDiscover = document.getElementById("mobile-nav-discover");
-  const mobileNavBookmarks = document.getElementById("mobile-nav-bookmarks");
 
-  if (navDiscover) navDiscover.classList.toggle("active", activeView === "discover");
-  if (navBookmarks) navBookmarks.classList.toggle("active", activeView === "bookmarks");
-  if (mobileNavDiscover) mobileNavDiscover.classList.toggle("active", activeView === "discover");
-  if (mobileNavBookmarks) mobileNavBookmarks.classList.toggle("active", activeView === "bookmarks");
+  if (navDiscover) {
+    const isDiscover = activeView === "discover";
+    navDiscover.classList.toggle("active", isDiscover);
+    if (isDiscover) {
+      navDiscover.setAttribute("aria-current", "page");
+    } else {
+      navDiscover.removeAttribute("aria-current");
+    }
+  }
+
+  if (navBookmarks) {
+    const isBookmarks = activeView === "bookmarks";
+    navBookmarks.classList.toggle("active", isBookmarks);
+    if (isBookmarks) {
+      navBookmarks.setAttribute("aria-current", "page");
+    } else {
+      navBookmarks.removeAttribute("aria-current");
+    }
+  }
 }
-
-/**
-// Storage key for search history
-const RECENT_SEARCHES_KEY = "dev_agency_recent_searches";
 
 /**
  * Retrieves past search queries from localStorage.
@@ -222,14 +230,15 @@ const RECENT_SEARCHES_KEY = "dev_agency_recent_searches";
 function getRecentSearches() {
   try {
     const raw = localStorage.getItem(RECENT_SEARCHES_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
   } catch (e) {
     return [];
   }
 }
 
 /**
- * Persists a new query into recent searches history.
+ * Saves a search query into recent search history.
  */
 function addRecentSearch(query) {
   const trimmed = (query || "").trim();
@@ -247,7 +256,9 @@ function addRecentSearch(query) {
  * Clears search history.
  */
 function clearRecentSearches() {
-  localStorage.removeItem(RECENT_SEARCHES_KEY);
+  try {
+    localStorage.removeItem(RECENT_SEARCHES_KEY);
+  } catch (e) {}
   renderRecentSearches();
 }
 
@@ -261,18 +272,33 @@ function renderRecentSearches() {
 
   const list = getRecentSearches();
   if (list.length === 0) {
-    container.style.display = "none";
+    container.hidden = true;
+    chipsContainer.innerHTML = "";
     return;
   }
 
-  container.style.display = "flex";
-  chipsContainer.innerHTML = list.map(q => `
-    <button type="button" class="recent-chip" data-query="${escapeHtml(q)}">${escapeHtml(q)}</button>
-  `).join("");
+  container.hidden = false;
+  chipsContainer.innerHTML = list
+    .map(q => `<button type="button" class="recent-chip" data-query="${escapeHtml(q)}">${escapeHtml(q)}</button>`)
+    .join("");
 }
 
 /**
- * Sets up Search form, clear button, and input handlers.
+ * Clears the header search input and hides its clear button.
+ */
+function clearSearchInputUi() {
+  if (searchDebounceTimer) {
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = null;
+  }
+  const searchInput = document.getElementById("search-input");
+  const searchClearBtn = document.getElementById("search-clear-btn");
+  if (searchInput) searchInput.value = "";
+  if (searchClearBtn) searchClearBtn.hidden = true;
+}
+
+/**
+ * Sets up Search form, 400ms debounced input, clear button, and recent search chips.
  */
 function initSearch() {
   const searchForm = document.getElementById("search-form");
@@ -286,22 +312,48 @@ function initSearch() {
   if (searchForm && searchInput) {
     searchForm.addEventListener("submit", function (e) {
       e.preventDefault();
+      if (searchDebounceTimer) {
+        clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = null;
+      }
       const q = searchInput.value.trim();
       if (q) {
         executeSearch(q);
+      } else if (appState.currentQuery) {
+        loadCategory(appState.currentCategory);
       }
     });
 
     searchInput.addEventListener("input", function () {
+      const value = searchInput.value;
       if (searchClearBtn) {
-        searchClearBtn.style.display = searchInput.value.length > 0 ? "flex" : "none";
+        searchClearBtn.hidden = value.length === 0;
+      }
+
+      if (searchDebounceTimer) {
+        clearTimeout(searchDebounceTimer);
+      }
+
+      const trimmed = value.trim();
+      if (trimmed.length === 0) {
+        if (appState.currentQuery) {
+          searchDebounceTimer = setTimeout(() => {
+            loadCategory(appState.currentCategory);
+          }, SEARCH_DEBOUNCE_MS);
+        }
+        return;
+      }
+
+      if (trimmed.length >= 2) {
+        searchDebounceTimer = setTimeout(() => {
+          executeSearch(trimmed, false, { skipRecent: true });
+        }, SEARCH_DEBOUNCE_MS);
       }
     });
 
     if (searchClearBtn) {
       searchClearBtn.addEventListener("click", function () {
-        searchInput.value = "";
-        searchClearBtn.style.display = "none";
+        clearSearchInputUi();
         searchInput.focus();
         if (appState.currentQuery) {
           loadCategory(appState.currentCategory);
@@ -317,7 +369,7 @@ function initSearch() {
         const query = chip.getAttribute("data-query");
         if (query) {
           searchInput.value = query;
-          if (searchClearBtn) searchClearBtn.style.display = "flex";
+          if (searchClearBtn) searchClearBtn.hidden = false;
           executeSearch(query);
         }
       }
@@ -325,14 +377,44 @@ function initSearch() {
   }
 
   if (clearRecentBtn) {
-    clearRecentBtn.addEventListener("click", function () {
-      clearRecentSearches();
-    });
+    clearRecentBtn.addEventListener("click", clearRecentSearches);
   }
 }
 
 /**
- * Sets up horizontal category filter tabs.
+ * Highlights the active category pill.
+ */
+function setCategoryActiveState(category) {
+  const pills = document.querySelectorAll(".category-pill");
+  pills.forEach(btn => {
+    const isMatch = btn.getAttribute("data-category") === category;
+    btn.classList.toggle("active", isMatch);
+    btn.setAttribute("aria-selected", String(isMatch));
+  });
+}
+
+/**
+ * Removes active highlighting from category pills.
+ */
+function clearCategoryActiveStates() {
+  document.querySelectorAll(".category-pill").forEach(btn => {
+    btn.classList.remove("active");
+    btn.setAttribute("aria-selected", "false");
+  });
+}
+
+/**
+ * Removes active highlighting from trending pills.
+ */
+function clearTrendingActiveStates() {
+  document.querySelectorAll(".trend-chip").forEach(chip => {
+    chip.classList.remove("active");
+    chip.setAttribute("aria-pressed", "false");
+  });
+}
+
+/**
+ * Sets up category filter tabs.
  */
 function initCategoryFilters() {
   const categoryContainer = document.querySelector(".category-pills");
@@ -341,33 +423,16 @@ function initCategoryFilters() {
   categoryContainer.addEventListener("click", function (e) {
     const btn = e.target.closest(".category-pill");
     if (!btn) return;
-
     const cat = btn.getAttribute("data-category");
     if (!cat) return;
 
-    // Set active class
-    document.querySelectorAll(".category-pill").forEach(b => b.classList.remove("active"));
-    btn.classList.add("active");
-
-    // Clear search input
-    const searchInput = document.getElementById("search-input");
-    if (searchInput) searchInput.value = "";
-    const searchClear = document.getElementById("search-clear-btn");
-    if (searchClear) searchClear.style.display = "none";
-
+    clearSearchInputUi();
     loadCategory(cat);
   });
 }
 
 /**
- * Removes active highlighting from category pills.
- */
-function clearCategoryActiveStates() {
-  document.querySelectorAll(".category-pill").forEach(b => b.classList.remove("active"));
-}
-
-/**
- * Sets up clickable Trending Topic chips.
+ * Sets up interactive Trending topic pills with active highlight & toggle-off support.
  */
 function initTrendingTopics() {
   const trendingContainer = document.getElementById("trending-topics-container");
@@ -377,23 +442,37 @@ function initTrendingTopics() {
     const chip = e.target.closest(".trend-chip");
     if (!chip) return;
 
-    const query = chip.getAttribute("data-topic");
-    if (!query) return;
+    const topic = chip.getAttribute("data-topic");
+    if (!topic) return;
 
-    const searchInput = document.getElementById("search-input");
-    if (searchInput) {
-      searchInput.value = query;
-      const searchClear = document.getElementById("search-clear-btn");
-      if (searchClear) searchClear.style.display = "flex";
-      searchInput.scrollIntoView({ behavior: "smooth", block: "center" });
+    const wasActive = chip.classList.contains("active");
+    clearTrendingActiveStates();
+
+    if (wasActive) {
+      clearSearchInputUi();
+      loadCategory(appState.currentCategory);
+      return;
     }
 
-    executeSearch(query);
+    chip.classList.add("active");
+    chip.setAttribute("aria-pressed", "true");
+
+    const searchInput = document.getElementById("search-input");
+    const searchClearBtn = document.getElementById("search-clear-btn");
+    if (searchInput) searchInput.value = topic;
+    if (searchClearBtn) searchClearBtn.hidden = false;
+
+    if (searchDebounceTimer) {
+      clearTimeout(searchDebounceTimer);
+      searchDebounceTimer = null;
+    }
+
+    executeSearch(topic, false, { topic });
   });
 }
 
 /**
- * Sets up Sorting dropdown, Regional Edition selector, and Refresh button.
+ * Sets up Sort dropdown, Region selector, and Refresh button.
  */
 function initSortControl() {
   const sortSelect = document.getElementById("sort-select");
@@ -410,13 +489,17 @@ function initSortControl() {
         query: appState.currentQuery,
         category: appState.currentCategory,
         view: appState.activeView,
-        isFallbackPreview: appState.isFallbackPreview
+        isFallbackPreview: appState.isFallbackPreview,
+        notice: appState.lastNotice
       });
     });
   }
 
   if (editionSelect) {
-    const savedEdition = localStorage.getItem("dev_agency_country") || "us";
+    let savedEdition = "us";
+    try {
+      savedEdition = localStorage.getItem(COUNTRY_STORAGE_KEY) || "us";
+    } catch (e) {}
     editionSelect.value = savedEdition;
     if (typeof NEWS_API_CONFIG !== "undefined") {
       NEWS_API_CONFIG.defaultCountry = savedEdition;
@@ -427,21 +510,28 @@ function initSortControl() {
       if (typeof NEWS_API_CONFIG !== "undefined") {
         NEWS_API_CONFIG.defaultCountry = newEdition;
       }
-      localStorage.setItem("dev_agency_country", newEdition);
-      showToast(`Switched region edition to ${newEdition.toUpperCase()}`);
-      loadCategory(appState.currentCategory, true);
+      try {
+        localStorage.setItem(COUNTRY_STORAGE_KEY, newEdition);
+      } catch (e) {}
+      showToast(`Switched region to ${newEdition.toUpperCase()}`);
+
+      if (appState.currentQuery) {
+        executeSearch(appState.currentQuery, false, { topic: appState.activeTopic });
+      } else {
+        loadCategory(appState.currentCategory, false);
+      }
     });
   }
 
   if (refreshBtn) {
     refreshBtn.addEventListener("click", function () {
       refreshBtn.classList.add("spinning");
-      setTimeout(() => refreshBtn.classList.remove("spinning"), 1000);
+      setTimeout(() => refreshBtn.classList.remove("spinning"), 900);
 
       if (appState.activeView === "bookmarks") {
         showBookmarksView();
       } else if (appState.currentQuery) {
-        executeSearch(appState.currentQuery, true);
+        executeSearch(appState.currentQuery, true, { topic: appState.activeTopic });
       } else {
         loadCategory(appState.currentCategory, true);
       }
@@ -450,39 +540,32 @@ function initSortControl() {
 }
 
 /**
- * Global event delegation for bookmarks, banner actions, and retry triggers.
+ * Finds an article by ID in active feed or saved bookmarks.
+ */
+function findArticleById(articleId) {
+  if (!articleId) return null;
+  return (
+    appState.articles.find(a => a.id === articleId) ||
+    getSavedArticles().find(a => a.id === articleId) ||
+    null
+  );
+}
+
+/**
+ * Global event delegation for cards, bookmarks, banners, and actions.
  */
 function initGlobalDelegation() {
   document.addEventListener("click", function (e) {
-    // 1. Bookmark button click
+    // 1. Bookmark toggle
     const bookmarkBtn = e.target.closest('[data-action="bookmark"]');
     if (bookmarkBtn) {
       e.preventDefault();
       e.stopPropagation();
 
       const articleId = bookmarkBtn.getAttribute("data-article-id");
-      // Find article object in current memory or saved list
-      let article = appState.articles.find(a => a.id === articleId);
-      if (!article) {
-        article = getSavedArticles().find(a => a.id === articleId);
-      }
-
+      const article = findArticleById(articleId);
       if (article) {
-        const isNowSaved = toggleBookmark(article);
-        bookmarkBtn.classList.toggle("active", isNowSaved);
-
-        const svg = bookmarkBtn.querySelector("svg");
-        if (svg) {
-          svg.setAttribute("fill", isNowSaved ? "currentColor" : "none");
-        }
-
-        // Update reader modal bookmark label if active
-        const readerBtnText = document.getElementById("reader-bookmark-text");
-        if (readerBtnText && bookmarkBtn.id === "reader-bookmark-btn") {
-          readerBtnText.textContent = isNowSaved ? "Saved" : "Save";
-        }
-
-        // If currently viewing bookmarks and article was removed, re-render bookmarks
+        toggleBookmark(article);
         if (appState.activeView === "bookmarks") {
           showBookmarksView();
         }
@@ -490,132 +573,96 @@ function initGlobalDelegation() {
       return;
     }
 
-    // 2. Clear Search Banner button
-    const clearSearchBtn = e.target.closest("#clear-search-btn");
-    if (clearSearchBtn) {
+    // 2. Clear Search banner button
+    if (e.target.closest("#clear-search-btn")) {
       e.preventDefault();
-      const searchInput = document.getElementById("search-input");
-      if (searchInput) searchInput.value = "";
-      const searchClear = document.getElementById("search-clear-btn");
-      if (searchClear) searchClear.style.display = "none";
+      clearSearchInputUi();
       loadCategory(appState.currentCategory);
       return;
     }
 
-    // 3. Empty State Action button
-    const emptyActionBtn = e.target.closest("#empty-state-action-btn");
-    if (emptyActionBtn) {
+    // 3. Empty state action button
+    if (e.target.closest("#empty-state-action-btn")) {
       e.preventDefault();
-      const searchInput = document.getElementById("search-input");
-      if (searchInput) searchInput.value = "";
-      const searchClear = document.getElementById("search-clear-btn");
-      if (searchClear) searchClear.style.display = "none";
+      clearSearchInputUi();
       loadCategory("top");
       return;
     }
 
-    // 4. Fallback browse button
-    const fallbackBrowseBtn = e.target.closest("#fallback-browse-btn");
-    if (fallbackBrowseBtn) {
+    // 4. Fallback browse bookmarks button
+    if (e.target.closest("#fallback-browse-btn")) {
       e.preventDefault();
       showBookmarksView();
       return;
     }
 
-    // 5. Error state Configure API Key button
-    const errorConfigKeyBtn = e.target.closest("#error-config-key-btn");
-    if (errorConfigKeyBtn) {
+    // 5. Dismiss demo notice banner
+    if (e.target.closest("#dismiss-preview-banner-btn")) {
       e.preventDefault();
-      const dialog = document.getElementById("api-key-dialog");
-      if (dialog) {
-        const keyInput = document.getElementById("api-key-input");
-        if (keyInput) keyInput.value = getEffectiveApiKey();
-        dialog.showModal();
-      }
+      dismissDemoBanner();
       return;
     }
 
-    // 6. Preview banner Configure API Key button
-    const bannerConfigKeyBtn = e.target.closest("#banner-config-key-btn");
-    if (bannerConfigKeyBtn) {
+    // 6. Open API key dialog from error or demo banner
+    if (e.target.closest("#error-config-key-btn") || e.target.closest("#banner-config-key-btn")) {
       e.preventDefault();
-      const dialog = document.getElementById("api-key-dialog");
-      if (dialog) {
-        const keyInput = document.getElementById("api-key-input");
-        if (keyInput) keyInput.value = getEffectiveApiKey();
-        dialog.showModal();
-      }
+      const apiSettingsBtn = document.getElementById("api-settings-btn");
+      if (apiSettingsBtn) apiSettingsBtn.click();
       return;
     }
 
-    // 7. Share button click
+    // 7. Share action
     const shareBtn = e.target.closest('[data-action="share"]');
     if (shareBtn) {
       e.preventDefault();
       e.stopPropagation();
-      const articleId = shareBtn.getAttribute("data-article-id");
-      let article = appState.articles.find(a => a.id === articleId);
-      if (!article) {
-        article = getSavedArticles().find(a => a.id === articleId);
-      }
-      if (article) {
-        handleArticleShare(article);
-      }
+      const article = findArticleById(shareBtn.getAttribute("data-article-id"));
+      if (article) handleArticleShare(article);
       return;
     }
 
-    // 8. Quick read preview button click
+    // 8. Reader preview action
     const quickReadBtn = e.target.closest('[data-action="quick-read"]');
     if (quickReadBtn) {
       e.preventDefault();
       e.stopPropagation();
-      const articleId = quickReadBtn.getAttribute("data-article-id");
-      let article = appState.articles.find(a => a.id === articleId);
-      if (!article) {
-        article = getSavedArticles().find(a => a.id === articleId);
-      }
-      if (article) {
-        openReaderModal(article);
-      }
+      const article = findArticleById(quickReadBtn.getAttribute("data-article-id"));
+      if (article) openReaderModal(article);
       return;
     }
 
-    // 9. Export Bookmarks JSON
-    const exportBtn = e.target.closest("#export-bookmarks-btn");
-    if (exportBtn) {
+    // 9. Export bookmarks JSON
+    if (e.target.closest("#export-bookmarks-btn")) {
       e.preventDefault();
       exportBookmarksToJson();
       return;
     }
 
-    // 10. Clear All Bookmarks
-    const clearAllBtn = e.target.closest("#clear-all-bookmarks-btn");
-    if (clearAllBtn) {
+    // 10. Clear all bookmarks
+    if (e.target.closest("#clear-all-bookmarks-btn")) {
       e.preventDefault();
-      if (confirm("Are you sure you want to remove all saved bookmarks?")) {
-        localStorage.removeItem(BOOKMARKS_STORAGE_KEY);
+      if (confirm("Remove all saved bookmarks?")) {
+        try {
+          localStorage.removeItem(BOOKMARKS_STORAGE_KEY);
+        } catch (err) {}
         updateBookmarkBadgeCount();
         showToast("All bookmarks cleared");
         showBookmarksView();
       }
-      return;
     }
   });
 
-  // Handle bookmarks JSON file upload input
   document.addEventListener("change", function (e) {
     if (e.target && e.target.id === "import-bookmarks-input") {
       const file = e.target.files && e.target.files[0];
-      if (file) {
-        importBookmarksFromJson(file);
-      }
+      if (file) importBookmarksFromJson(file);
       e.target.value = "";
     }
   });
 }
 
 /**
- * Exports saved bookmarks as a downloadable JSON file.
+ * Exports saved bookmarks as JSON.
  */
 function exportBookmarksToJson() {
   const bookmarks = getSavedArticles();
@@ -624,8 +671,7 @@ function exportBookmarksToJson() {
     return;
   }
 
-  const dataStr = JSON.stringify(bookmarks, null, 2);
-  const blob = new Blob([dataStr], { type: "application/json" });
+  const blob = new Blob([JSON.stringify(bookmarks, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -634,11 +680,11 @@ function exportBookmarksToJson() {
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
-  showToast(`Exported ${bookmarks.length} saved articles to JSON`);
+  showToast(`Exported ${bookmarks.length} bookmarked stories`);
 }
 
 /**
- * Imports bookmarks from an uploaded JSON file, deduplicating with existing bookmarks.
+ * Imports bookmarks from JSON file.
  */
 function importBookmarksFromJson(file) {
   const reader = new FileReader();
@@ -646,16 +692,18 @@ function importBookmarksFromJson(file) {
     try {
       const imported = JSON.parse(e.target.result);
       if (!Array.isArray(imported)) {
-        showToast("Invalid bookmarks file format (expected JSON array)");
+        showToast("Invalid bookmarks file format");
         return;
       }
 
-      let current = getSavedArticles();
+      const current = getSavedArticles();
       let addedCount = 0;
 
       for (const item of imported) {
         if (!item || !item.id || !item.title) continue;
-        const exists = current.some(existing => existing.id === item.id || (existing.link && existing.link === item.link));
+        const exists = current.some(
+          existing => existing.id === item.id || (existing.link && existing.link !== "#" && existing.link === item.link)
+        );
         if (!exists) {
           current.unshift(item);
           addedCount++;
@@ -664,7 +712,7 @@ function importBookmarksFromJson(file) {
 
       localStorage.setItem(BOOKMARKS_STORAGE_KEY, JSON.stringify(current));
       updateBookmarkBadgeCount();
-      showToast(`Imported ${addedCount} new stories to bookmarks`);
+      showToast(`Imported ${addedCount} new stories`);
       showBookmarksView();
     } catch (err) {
       showToast("Error parsing bookmarks JSON file");
@@ -674,10 +722,13 @@ function importBookmarksFromJson(file) {
 }
 
 /**
- * Registers PWA service worker for offline asset caching.
+ * Registers PWA service worker for offline static caching.
  */
 function initPwaServiceWorker() {
-  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+  if (
+    "serviceWorker" in navigator &&
+    (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")
+  ) {
     window.addEventListener("load", () => {
       navigator.serviceWorker.register("./sw.js").catch(() => {});
     });
@@ -685,28 +736,56 @@ function initPwaServiceWorker() {
 }
 
 /**
- * Updates dynamic scroll reading progress indicator at page top.
+ * Updates scroll progress indicator at the top of the sticky header.
  */
 function initScrollProgressBar() {
-  const bar = document.getElementById("scroll-progress-bar");
+  const bar = document.getElementById("scroll-progress");
   if (!bar) return;
 
-  window.addEventListener("scroll", () => {
-    const scrollTop = window.scrollY || document.documentElement.scrollTop;
-    const docHeight = document.documentElement.scrollHeight - document.documentElement.clientHeight;
-    const scrollPercent = docHeight > 0 ? (scrollTop / docHeight) * 100 : 0;
-    bar.style.width = `${Math.min(100, Math.max(0, scrollPercent))}%`;
-  }, { passive: true });
+  window.addEventListener(
+    "scroll",
+    () => {
+      const scrollTop = window.scrollY || document.documentElement.scrollTop;
+      const docHeight = document.documentElement.scrollHeight - document.documentElement.clientHeight;
+      const scrollPercent = docHeight > 0 ? (scrollTop / docHeight) * 100 : 0;
+      bar.style.width = `${Math.min(100, Math.max(0, scrollPercent))}%`;
+    },
+    { passive: true }
+  );
 }
 
 /**
- * Populates and displays the Reader Preview Modal.
+ * Enables backdrop light-dismiss on <dialog> in browsers lacking closedby="any" (e.g. Safari).
+ */
+function attachBackdropLightDismiss(dialog) {
+  if (!dialog || "closedBy" in HTMLDialogElement.prototype) return;
+
+  const isOutside = (e) => {
+    const r = dialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+
+  let pressedOutside = false;
+  dialog.addEventListener("pointerdown", (e) => {
+    pressedOutside = isOutside(e);
+  });
+  dialog.addEventListener("pointerup", (e) => {
+    if (pressedOutside && isOutside(e)) {
+      dialog.close();
+    }
+    pressedOutside = false;
+  });
+}
+
+/**
+ * Populates and displays the Article Reader Modal.
  */
 function openReaderModal(article) {
   const dialog = document.getElementById("reader-modal");
   if (!dialog) return;
 
   const img = document.getElementById("reader-modal-img");
+  const mediaFallback = document.getElementById("reader-media-fallback");
   const categoryPill = document.getElementById("reader-category-pill");
   const sourceName = document.getElementById("reader-source-name");
   const pubTime = document.getElementById("reader-pub-time");
@@ -719,18 +798,34 @@ function openReaderModal(article) {
   const bookmarkText = document.getElementById("reader-bookmark-text");
 
   const category = getPrimaryCategory(article);
-  const fallbackSvg = getCategoryFallbackSvg(category);
 
-  if (img) {
-    img.src = article.imageUrl || fallbackSvg;
-    img.alt = article.title;
-    img.onerror = () => { img.src = fallbackSvg; };
+  if (mediaFallback) {
+    mediaFallback.setAttribute("data-category", category.toLowerCase());
+    mediaFallback.innerHTML = `
+      <span class="media-fallback-kicker">${escapeHtml(category)}</span>
+      <span class="media-fallback-title">${escapeHtml(article.title)}</span>
+      <span class="media-fallback-source">${escapeHtml(article.sourceName)}</span>
+    `;
+  }
+
+  if (img && mediaFallback) {
+    if (article.imageUrl) {
+      img.hidden = false;
+      mediaFallback.hidden = true;
+      img.alt = article.title;
+      img.setAttribute("data-fallback-img", "true");
+      img.src = article.imageUrl;
+    } else {
+      img.hidden = true;
+      img.removeAttribute("src");
+      mediaFallback.hidden = false;
+    }
   }
 
   if (categoryPill) categoryPill.textContent = category;
   if (sourceName) sourceName.textContent = article.sourceName;
   if (pubTime) pubTime.textContent = formatRelativeTime(article.pubDate);
-  if (readTime) readTime.textContent = estimateReadTime(article.title + " " + article.description);
+  if (readTime) readTime.textContent = estimateReadTime(`${article.title} ${article.description}`);
   if (title) title.textContent = article.title;
   if (summary) summary.textContent = article.description;
   if (openExternal) openExternal.href = article.link;
@@ -752,7 +847,7 @@ function openReaderModal(article) {
 }
 
 /**
- * Sets up Quick Reader modal event listeners.
+ * Sets up Reader modal listeners.
  */
 function initReaderModal() {
   const dialog = document.getElementById("reader-modal");
@@ -763,23 +858,15 @@ function initReaderModal() {
   }
 
   if (dialog) {
-    dialog.addEventListener("click", (e) => {
-      const rect = dialog.getBoundingClientRect();
-      const isInDialog = (
-        rect.top <= e.clientY &&
-        e.clientY <= rect.top + rect.height &&
-        rect.left <= e.clientX &&
-        e.clientX <= rect.left + rect.width
-      );
-      if (!isInDialog) {
-        dialog.close();
-      }
+    attachBackdropLightDismiss(dialog);
+    dialog.addEventListener("close", () => {
+      dialog.returnValue = "";
     });
   }
 }
 
 /**
- * Handles sharing via Web Share API or falls back to Share Dialog.
+ * Handles sharing via Web Share API on mobile or falls back to Share Dialog.
  */
 async function handleArticleShare(article) {
   if (navigator.share && /mobile|android|iphone|ipad/i.test(navigator.userAgent)) {
@@ -832,7 +919,7 @@ function openShareModal(article) {
 }
 
 /**
- * Sets up Share modal event listeners.
+ * Sets up Share modal listeners.
  */
 function initShareModal() {
   const dialog = document.getElementById("share-dialog");
@@ -845,17 +932,9 @@ function initShareModal() {
   }
 
   if (dialog) {
-    dialog.addEventListener("click", (e) => {
-      const rect = dialog.getBoundingClientRect();
-      const isInDialog = (
-        rect.top <= e.clientY &&
-        e.clientY <= rect.top + rect.height &&
-        rect.left <= e.clientX &&
-        e.clientX <= rect.left + rect.width
-      );
-      if (!isInDialog) {
-        dialog.close();
-      }
+    attachBackdropLightDismiss(dialog);
+    dialog.addEventListener("close", () => {
+      dialog.returnValue = "";
     });
   }
 
@@ -870,22 +949,21 @@ function initShareModal() {
           linkInput.select();
           document.execCommand("copy");
         }
-        showToast("Story link copied to clipboard!");
+        showToast("Link copied to clipboard");
       } catch (err) {
         linkInput.select();
-        showToast("Link selected. Press Ctrl+C/Cmd+C to copy");
+        showToast("Press Cmd+C / Ctrl+C to copy");
       }
     });
   }
 }
 
 /**
- * Sets up API Key Configuration Modal and status indicators.
+ * Sets up API Key Configuration Modal and live status indicator.
  */
 function initApiKeyModal() {
   const dialog = document.getElementById("api-key-dialog");
   const openBtn = document.getElementById("api-settings-btn");
-  const mobileOpenBtn = document.getElementById("mobile-api-settings-btn");
   const closeBtn = document.getElementById("close-api-dialog");
   const saveBtn = document.getElementById("save-api-key-btn");
   const testBtn = document.getElementById("test-api-key-btn");
@@ -894,70 +972,47 @@ function initApiKeyModal() {
   const toggleVisibilityBtn = document.getElementById("toggle-key-visibility");
   const statusBanner = document.getElementById("api-status-banner");
   const statusText = document.getElementById("api-status-text");
-  const statusDot = document.getElementById("api-status-dot");
 
-  function updateStatusDisplay() {
+  function updateModalStatusDisplay() {
     const key = getEffectiveApiKey();
     const hasKey = Boolean(key && key.length > 5);
 
-    if (statusDot) {
-      statusDot.classList.toggle("active", hasKey);
-      statusDot.setAttribute("title", hasKey ? "API Key Configured" : "No API Key Configured");
-    }
+    updateHeaderApiStatus(!hasKey || appState.isFallbackPreview);
 
     if (statusBanner && statusText) {
       if (hasKey) {
-        const masked = key.slice(0, 6) + "..." + key.slice(-4);
+        const masked = `${key.slice(0, 6)}...${key.slice(-4)}`;
         statusBanner.className = "api-status-banner connected";
-        statusText.innerHTML = `Active API Key configured: <code>${escapeHtml(masked)}</code>`;
+        statusText.innerHTML = `Configured key: <code>${escapeHtml(masked)}</code>`;
       } else {
         statusBanner.className = "api-status-banner";
-        statusText.textContent = "No personal API key configured. Provide a key to access live news dispatches.";
+        statusText.textContent = "Demo Mode active. Add a NewsData.io API key to stream live articles.";
       }
     }
   }
 
   function openDialog() {
     if (!dialog) return;
-    const currentKey = getEffectiveApiKey();
-    if (keyInput) {
-      keyInput.value = currentKey;
-    }
-    updateStatusDisplay();
+    if (typeof closeMobileMenu === "function") closeMobileMenu();
+    if (keyInput) keyInput.value = getEffectiveApiKey();
+    updateModalStatusDisplay();
     dialog.showModal();
   }
 
   function closeDialog() {
-    if (!dialog) return;
-    dialog.close();
+    if (dialog) dialog.close();
   }
 
   if (openBtn) openBtn.addEventListener("click", openDialog);
-  if (mobileOpenBtn) {
-    mobileOpenBtn.addEventListener("click", () => {
-      closeMobileMenu();
-      openDialog();
-    });
-  }
   if (closeBtn) closeBtn.addEventListener("click", closeDialog);
 
-  // Close when clicking dialog backdrop
   if (dialog) {
-    dialog.addEventListener("click", (e) => {
-      const rect = dialog.getBoundingClientRect();
-      const isInDialog = (
-        rect.top <= e.clientY &&
-        e.clientY <= rect.top + rect.height &&
-        rect.left <= e.clientX &&
-        e.clientX <= rect.left + rect.width
-      );
-      if (!isInDialog) {
-        closeDialog();
-      }
+    attachBackdropLightDismiss(dialog);
+    dialog.addEventListener("close", () => {
+      dialog.returnValue = "";
     });
   }
 
-  // Toggle password visibility
   if (toggleVisibilityBtn && keyInput) {
     toggleVisibilityBtn.addEventListener("click", () => {
       const isPass = keyInput.type === "password";
@@ -966,23 +1021,24 @@ function initApiKeyModal() {
     });
   }
 
-  // Save Key
   if (saveBtn) {
     saveBtn.addEventListener("click", () => {
       const newKey = keyInput ? keyInput.value.trim() : "";
       if (!newKey) {
-        showToast("Please enter an API key or click Clear");
+        showToast("Enter an API key or click Clear Key");
         return;
       }
       setCustomApiKey(newKey);
-      updateStatusDisplay();
-      showToast("API Key saved successfully");
+      showToast("API key saved");
       closeDialog();
-      loadCategory(appState.currentCategory, true);
+      if (appState.currentQuery) {
+        executeSearch(appState.currentQuery, true, { topic: appState.activeTopic });
+      } else {
+        loadCategory(appState.currentCategory, true);
+      }
     });
   }
 
-  // Test Key Connection
   if (testBtn) {
     testBtn.addEventListener("click", async () => {
       const candidateKey = keyInput ? keyInput.value.trim() : "";
@@ -993,23 +1049,23 @@ function initApiKeyModal() {
       testBtn.disabled = true;
       testBtn.textContent = "Testing...";
       try {
-        const testUrl = `${NEWS_API_CONFIG.baseUrl}?apikey=${candidateKey}&country=us&language=en&category=top`;
+        const testUrl = `${NEWS_API_CONFIG.baseUrl}?apikey=${encodeURIComponent(candidateKey)}&country=us&language=en&category=top`;
         const res = await fetch(testUrl);
         const data = await res.json();
         if (res.ok && data.status === "success") {
           statusBanner.className = "api-status-banner connected";
-          statusText.innerHTML = `<strong>Connected!</strong> API key valid (${data.totalResults || "dispatches"} available).`;
-          showToast("Connection successful! Key is valid.");
+          statusText.innerHTML = `<strong>Connected!</strong> Valid key (${data.totalResults || "live"} results).`;
+          showToast("Connection successful");
         } else {
           statusBanner.className = "api-status-banner";
-          const err = data.results?.message || data.message || "Invalid API key";
-          statusText.innerHTML = `<span style="color:#ef4444;">Connection failed:</span> ${escapeHtml(err)}`;
-          showToast("Test failed: " + err);
+          const err = data.results?.message || data.message || `HTTP ${res.status}`;
+          statusText.textContent = `Connection failed: ${err}`;
+          showToast(`Test failed: ${err}`);
         }
       } catch (err) {
         statusBanner.className = "api-status-banner";
-        statusText.innerHTML = `<span style="color:#ef4444;">Network error:</span> Unable to reach NewsData.io.`;
-        showToast("Network test failed.");
+        statusText.textContent = "Network error: Unable to reach NewsData.io.";
+        showToast("Network test failed");
       } finally {
         testBtn.disabled = false;
         testBtn.textContent = "Test Connection";
@@ -1017,29 +1073,36 @@ function initApiKeyModal() {
     });
   }
 
-  // Clear Key
   if (clearBtn) {
     clearBtn.addEventListener("click", () => {
       setCustomApiKey("");
       if (keyInput) keyInput.value = "";
-      updateStatusDisplay();
-      showToast("Custom API key removed");
+      updateModalStatusDisplay();
+      showToast("API key removed — switched to Demo Mode");
+      closeDialog();
+      loadCategory(appState.currentCategory, true);
     });
   }
 
-  // Initial status check
-  updateStatusDisplay();
+  updateModalStatusDisplay();
 }
 
 /**
- * Keyboard shortcuts ('/' to focus search, 'Escape' to blur/clear).
+ * Keyboard shortcuts: '/' focuses search bar, 'Escape' blurs search input.
  */
 function initKeyboardShortcuts() {
   document.addEventListener("keydown", function (e) {
     const searchInput = document.getElementById("search-input");
     if (!searchInput) return;
 
-    if (e.key === "/" && document.activeElement !== searchInput) {
+    const tag = document.activeElement ? document.activeElement.tagName : "";
+    const isTyping =
+      tag === "INPUT" ||
+      tag === "TEXTAREA" ||
+      tag === "SELECT" ||
+      Boolean(document.activeElement && document.activeElement.isContentEditable);
+
+    if (e.key === "/" && !isTyping) {
       e.preventDefault();
       searchInput.focus();
       searchInput.select();
@@ -1047,14 +1110,4 @@ function initKeyboardShortcuts() {
       searchInput.blur();
     }
   });
-}
-
-/**
- * Closes mobile drawer if open.
- */
-function closeMobileMenu() {
-  const drawer = document.getElementById("mobile-drawer");
-  const toggle = document.getElementById("mobile-menu-toggle");
-  if (drawer) drawer.classList.remove("open");
-  if (toggle) toggle.setAttribute("aria-expanded", "false");
 }

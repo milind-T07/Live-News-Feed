@@ -3,7 +3,7 @@
    Provides offline caching for core editorial assets
    ============================================ */
 
-const CACHE_NAME = "dev-agency-dispatch-v1";
+const CACHE_NAME = "dev-agency-dispatch-v2";
 const STATIC_ASSETS = [
   "./",
   "./index.html",
