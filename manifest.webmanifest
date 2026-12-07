@@ -1,11 +1,11 @@
 {
   "name": "Dev Agency Dispatch — Live News Feed",
   "short_name": "Dispatch",
-  "description": "Real-time digital editorial news discovery platform engineered with modern web standards.",
+  "description": "Calm, reader-first digital editorial news discovery platform.",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#07090e",
-  "theme_color": "#07090e",
+  "background_color": "#FAF8F5",
+  "theme_color": "#2A6F68",
   "icons": [
     {
       "src": "favicon.svg",
